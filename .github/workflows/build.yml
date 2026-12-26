@@ -1,5 +1,5 @@
 
-name: Phoenix Renderer 0.2.0 Alpha
+name: Phoenix Renderer 0.3.0 Alpha
 
 on:
   workflow_dispatch:
@@ -52,7 +52,6 @@ jobs:
           PROJECT_DIR=$(dirname "$BUILD_FILE")
 
           echo "PHOENIX_PROJECT=$PROJECT_DIR" >> "$GITHUB_ENV"
-
           echo "Project: $PROJECT_DIR"
 
       - name: Download Gradle 4.10.3
@@ -66,7 +65,7 @@ jobs:
 
           unzip -q gradle.zip -d "$RUNNER_TEMP"
 
-      - name: Prepare Phoenix 0.2.0
+      - name: Prepare Phoenix 0.3.0
         shell: bash
         run: |
           set -e
@@ -93,8 +92,8 @@ jobs:
             's/event\.getModConfigurationDirectory()\.toPath()/event.getModConfigurationDirectory()/g' \
             "$SOURCE_FILE"
 
-          if grep -q \
-            'getModConfigurationDirectory()\.toPath()' \
+          if grep -Fq \
+            'getModConfigurationDirectory().toPath()' \
             "$SOURCE_FILE"; then
             echo "ERROR: File/Path patch failed!"
             exit 1
@@ -102,11 +101,11 @@ jobs:
 
           echo "File/Path patch verified."
 
-          echo "=== Creating GPU runtime ==="
-
           PACKAGE_DIR="$PHOENIX_PROJECT/src/main/java/dev/phoenix/renderer/legacy"
 
           mkdir -p "$PACKAGE_DIR"
+
+          echo "=== Creating Phoenix Graphics Runtime 0.3.0 ==="
 
           cat > "$PACKAGE_DIR/PhoenixGraphicsRuntime.java" <<'JAVA'
           package dev.phoenix.renderer.legacy;
@@ -124,11 +123,19 @@ jobs:
               private static final Logger LOGGER =
                   LogManager.getLogger("Phoenix Renderer");
 
+              private static final int GL_SHADING_LANGUAGE_VERSION =
+                  0x8B8C;
+
               private static volatile boolean initialized;
+
               private static volatile String vendor = "UNKNOWN";
               private static volatile String renderer = "UNKNOWN";
               private static volatile String version = "UNKNOWN";
-              private static volatile String backend = "AUTO";
+              private static volatile String shadingLanguage = "UNKNOWN";
+
+              private static volatile String apiFamily = "UNKNOWN";
+              private static volatile String backend = "SAFE_FALLBACK";
+              private static volatile String backendMode = "AUTO";
 
               private static volatile boolean framebuffer;
               private static volatile boolean shaders;
@@ -138,13 +145,25 @@ jobs:
               }
 
               public static synchronized void detectAndLog() {
+
                   if (initialized) {
                       return;
                   }
 
                   try {
+
+                      LOGGER.info("================================");
+                      LOGGER.info("Phoenix Renderer 0.3.0-alpha");
+                      LOGGER.info("GPU capability detection started.");
+
                       ContextCapabilities gl =
                           GLContext.getCapabilities();
+
+                      if (gl == null) {
+                          throw new IllegalStateException(
+                              "OpenGL capabilities unavailable"
+                          );
+                      }
 
                       vendor = GL11.glGetString(GL11.GL_VENDOR);
                       renderer = GL11.glGetString(GL11.GL_RENDERER);
@@ -153,14 +172,37 @@ jobs:
                       if (vendor == null ||
                           renderer == null ||
                           version == null) {
+
                           throw new IllegalStateException(
                               "OpenGL information unavailable"
                           );
                       }
 
-                      boolean gles = version.toLowerCase(
-                          Locale.ROOT
-                      ).startsWith("opengl es");
+                      String versionLower =
+                          version.toLowerCase(Locale.ROOT);
+
+                      String rendererLower =
+                          renderer.toLowerCase(Locale.ROOT);
+
+                      boolean glesInVersion =
+                          versionLower.contains("opengl es");
+
+                      boolean glesInRenderer =
+                          rendererLower.contains("opengl es") ||
+                          rendererLower.contains("gles");
+
+                      if (glesInVersion) {
+
+                          apiFamily = "GLES_INDICATED_BY_VERSION";
+
+                      } else if (glesInRenderer) {
+
+                          apiFamily = "GLES_INDICATED_BY_RENDERER";
+
+                      } else {
+
+                          apiFamily = "OPENGL_OR_WRAPPER_COMPATIBILITY";
+                      }
 
                       framebuffer =
                           gl.OpenGL30 ||
@@ -175,56 +217,145 @@ jobs:
                           gl.OpenGL15 ||
                           gl.GL_ARB_vertex_buffer_object;
 
-                      String requested = System.getProperty(
-                          "phoenix.backend", "AUTO"
-                      ).trim().toUpperCase(Locale.ROOT);
+                      if (shaders) {
 
-                      if ("VULKAN_TRANSLATED".equals(requested)) {
-                          LOGGER.warn(
-                              "Vulkan backend unavailable. Using AUTO."
-                          );
-                          requested = "AUTO";
+                          try {
+
+                              String glsl = GL11.glGetString(
+                                  GL_SHADING_LANGUAGE_VERSION
+                              );
+
+                              if (glsl != null) {
+                                  shadingLanguage = glsl;
+                              }
+
+                          } catch (Throwable ignored) {
+
+                              shadingLanguage = "UNAVAILABLE";
+                          }
                       }
 
-                      if ("OPENGL_ES_TRANSLATED".equals(requested)
-                          && !gles) {
-                          LOGGER.warn(
-                              "GLES backend unavailable. Using AUTO."
-                          );
-                          requested = "AUTO";
-                      }
+                      LOGGER.info("=== GPU INFORMATION ===");
+                      LOGGER.info("GL Vendor String: {}", vendor);
+                      LOGGER.info("GPU Renderer String: {}", renderer);
+                      LOGGER.info("OpenGL Version String: {}", version);
+                      LOGGER.info(
+                          "Shading Language Version: {}",
+                          shadingLanguage
+                      );
 
-                      if ("OPENGL_LEGACY".equals(requested)) {
-                          backend = "OPENGL_LEGACY";
-                      } else if (
-                          "OPENGL_ES_TRANSLATED".equals(requested)
-                      ) {
-                          backend = "OPENGL_ES_TRANSLATED";
-                      } else {
-                          backend = gles
-                              ? "OPENGL_ES_TRANSLATED"
-                              : "OPENGL_LEGACY";
-                      }
+                      LOGGER.info("=== API CLASSIFICATION ===");
+                      LOGGER.info("Detected API Family: {}", apiFamily);
 
-                      LOGGER.info("Phoenix Renderer 0.2.0-alpha");
-                      LOGGER.info("GPU Vendor: {}", vendor);
-                      LOGGER.info("GPU Renderer: {}", renderer);
-                      LOGGER.info("OpenGL Version: {}", version);
+                      LOGGER.info(
+                          "Note: API classification is based on exposed GL strings."
+                      );
+
+                      LOGGER.info("=== CAPABILITY PROFILER ===");
                       LOGGER.info("Framebuffer Support: {}", framebuffer);
                       LOGGER.info("Shader Support: {}", shaders);
                       LOGGER.info("VBO Support: {}", vbo);
-                      LOGGER.info("Selected Backend: {}", backend);
 
-                      if (!framebuffer || !shaders || !vbo) {
+                      String requestedMode = System.getProperty(
+                          "phoenix.backend",
+                          "AUTO"
+                      );
+
+                      if (requestedMode == null) {
+                          requestedMode = "AUTO";
+                      }
+
+                      backendMode = requestedMode.trim().toUpperCase(
+                          Locale.ROOT
+                      );
+
+                      String manualProfile = System.getProperty(
+                          "phoenix.manualProfile",
+                          "OPENGL_COMPATIBILITY_PROFILE"
+                      );
+
+                      if (manualProfile == null) {
+                          manualProfile =
+                              "OPENGL_COMPATIBILITY_PROFILE";
+                      }
+
+                      manualProfile = manualProfile.trim().toUpperCase(
+                          Locale.ROOT
+                      );
+
+                      boolean allCapabilities =
+                          framebuffer && shaders && vbo;
+
+                      LOGGER.info("=== BACKEND SELECTION ===");
+                      LOGGER.info("Requested Mode: {}", backendMode);
+
+                      if ("MANUAL".equals(backendMode)) {
+
+                          LOGGER.info(
+                              "Requested Manual Profile: {}",
+                              manualProfile
+                          );
+
+                          if ("SAFE_FALLBACK".equals(manualProfile)) {
+
+                              backend = "SAFE_FALLBACK";
+
+                          } else if (
+                              "OPENGL_COMPATIBILITY_PROFILE".equals(
+                                  manualProfile
+                              ) && allCapabilities
+                          ) {
+
+                              backend =
+                                  "OPENGL_COMPATIBILITY_PROFILE";
+
+                          } else {
+
+                              backend = "SAFE_FALLBACK";
+
+                              LOGGER.warn(
+                                  "Manual profile unavailable. Safe fallback selected."
+                              );
+                          }
+
+                      } else {
+
+                          backendMode = "AUTO";
+
+                          if (allCapabilities) {
+
+                              backend =
+                                  "OPENGL_COMPATIBILITY_PROFILE";
+
+                          } else {
+
+                              backend = "SAFE_FALLBACK";
+                          }
+                      }
+
+                      LOGGER.info("Selected Profile: {}", backend);
+
+                      if (!allCapabilities) {
+
                           LOGGER.warn(
-                              "Safe compatibility mode enabled."
+                              "One or more graphics capabilities are unavailable."
                           );
                       }
 
+                      LOGGER.info(
+                          "Phoenix GPU detection completed."
+                      );
+
+                      LOGGER.info("================================");
+
                   } catch (Throwable error) {
+
                       vendor = "UNKNOWN";
                       renderer = "UNKNOWN";
                       version = "UNKNOWN";
+                      shadingLanguage = "UNKNOWN";
+
+                      apiFamily = "UNKNOWN";
                       backend = "SAFE_FALLBACK";
 
                       framebuffer = false;
@@ -235,7 +366,9 @@ jobs:
                           "GPU detection failed. Safe fallback enabled.",
                           error
                       );
+
                   } finally {
+
                       initialized = true;
                   }
               }
@@ -256,8 +389,20 @@ jobs:
                   return version;
               }
 
+              public static String getShadingLanguage() {
+                  return shadingLanguage;
+              }
+
+              public static String getApiFamily() {
+                  return apiFamily;
+              }
+
               public static String getBackend() {
                   return backend;
+              }
+
+              public static String getBackendMode() {
+                  return backendMode;
               }
 
               public static boolean hasFramebuffer() {
@@ -274,7 +419,7 @@ jobs:
           }
           JAVA
 
-          echo "=== Creating client event ==="
+          echo "=== Creating Phoenix Client Events ==="
 
           cat > "$PACKAGE_DIR/PhoenixClientEvents.java" <<'JAVA'
           package dev.phoenix.renderer.legacy;
@@ -297,6 +442,7 @@ jobs:
               public static void onWorldRender(
                   RenderWorldLastEvent event
               ) {
+
                   if (!PhoenixGraphicsRuntime.isInitialized()) {
                       PhoenixGraphicsRuntime.detectAndLog();
                   }
@@ -304,13 +450,18 @@ jobs:
           }
           JAVA
 
-          echo "=== Source preparation complete ==="
+          echo "=== Verifying generated source ==="
 
-          echo "GPU runtime:"
           test -f "$PACKAGE_DIR/PhoenixGraphicsRuntime.java"
-
-          echo "Client events:"
           test -f "$PACKAGE_DIR/PhoenixClientEvents.java"
+
+          grep -q "GLES_INDICATED_BY_RENDERER" \
+            "$PACKAGE_DIR/PhoenixGraphicsRuntime.java"
+
+          grep -q "OPENGL_COMPATIBILITY_PROFILE" \
+            "$PACKAGE_DIR/PhoenixGraphicsRuntime.java"
+
+          echo "Phoenix 0.3.0 source preparation complete."
 
       - name: Build Phoenix
         shell: bash
@@ -348,9 +499,19 @@ jobs:
 
           echo "Found: $JAR_FILE"
 
+          echo "=== Checking Phoenix classes ==="
+
+          jar tf "$JAR_FILE" | grep \
+            'PhoenixGraphicsRuntime.class'
+
+          jar tf "$JAR_FILE" | grep \
+            'PhoenixClientEvents.class'
+
+          echo "JAR verification successful."
+
       - name: Upload Phoenix artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Phoenix-Renderer-0.2.0-Alpha
+          name: Phoenix-Renderer-0.3.0-Alpha
           path: ${{ env.PHOENIX_JAR }}
           if-no-files-found: error
