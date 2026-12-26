@@ -596,27 +596,7 @@ jobs:
                       if (vertexBuffer != 0) {
                           GL15.glDel
           
-      - name: Locate Phoenix JAR
-        shell: bash
-        run: |
-          set -e
-          echo "=== Searching for JAR files ==="
-          find "$PHOENIX_PROJECT" -type f -path "*/build/libs/*.jar" -print
-
-          mkdir -p "$RUNNER_TEMP/phoenix-artifact"
-
-          find "$PHOENIX_PROJECT" \
-            -type f \
-            -path "*/build/libs/*.jar" \
-            ! -name "*-sources.jar" \
-            -exec cp {} "$RUNNER_TEMP/phoenix-artifact/" \;
-
-          if [ -z "$(find "$RUNNER_TEMP/phoenix-artifact" -name '*.jar' -print -quit)" ]; then
-            echo "ERROR: No Phoenix JAR was generated!"
-            exit 1
-          fi
-
-            - name: Locate Phoenix JAR
+       - name: Locate Phoenix JAR
         shell: bash
         run: |
           set -e
