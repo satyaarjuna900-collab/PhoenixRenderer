@@ -20,6 +20,38 @@ jobs:
           distribution: temurin
           java-version: '8'
 
+      - name: Extract Phoenix source
+        run: |
+          ZIP_FILE="PhoenixRenderer-Legacy-1.12.2-Phase1.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: ZIP source tidak ditemukan!"
+            echo "File dalam repository:"
+            find . -maxdepth 3 -type f
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/phoenix-source"
+          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/phoenix-source"
+
+          echo "Isi source:"
+          find "$RUNNER_TEMP/phoenix-source" -maxdepth 3 -type f
+
+      - name: Locate Phoenix Gradle project
+        run: |
+          BUILD_FILE=$(find "$RUNNER_TEMP/phoenix-source" \
+            -name build.gradle -type f | head -n 1)
+
+          if [ -z "$BUILD_FILE" ]; then
+            echo "ERROR: build.gradle tidak ditemukan!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          echo "PHOENIX_PROJECT=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Project directory: $PROJECT_DIR"
+
       - name: Download Gradle 4.10.3
         run: |
           curl -L \
@@ -29,14 +61,15 @@ jobs:
 
       - name: Build Phoenix
         run: |
+          cd "$PHOENIX_PROJECT"
+
           "$RUNNER_TEMP/gradle-4.10.3/bin/gradle" \
             setupDecompWorkspace build \
-            --no-daemon
+            --no-daemon --stacktrace
 
       - name: Upload Phoenix JAR
         uses: actions/upload-artifact@v4
         with:
           name: Phoenix-Legacy-1.12.2
-          path: build/libs/*.jar
+          path: '**/build/libs/*.jar'
           if-no-files-found: error
-          
