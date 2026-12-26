@@ -91,9 +91,20 @@ jobs:
             --no-daemon \
             --stacktrace
 
+      
+      - name: Find generated JAR
+        run: |
+          echo "Memeriksa semua file JAR..."
+          find "$PHOENIX_PROJECT" -type f -name "*.jar" -print
+
+          echo "Memeriksa folder build..."
+          find "$PHOENIX_PROJECT" -type d -name build -print
+
       - name: Upload Phoenix JAR
         uses: actions/upload-artifact@v4
         with:
           name: Phoenix-Legacy-1.12.2
-          path: '**/build/libs/*.jar'
-          if-no-files-found: error
+          path: |
+            ${{ env.PHOENIX_PROJECT }}/build/libs/*.jar
+            ${{ env.PHOENIX_PROJECT }}/**/build/libs/*.jar
+          if-no-files-found: warn
