@@ -26,7 +26,6 @@ jobs:
 
           if [ ! -f "$ZIP_FILE" ]; then
             echo "ERROR: ZIP source tidak ditemukan!"
-            echo "File dalam repository:"
             find . -maxdepth 3 -type f
             exit 1
           fi
@@ -54,24 +53,27 @@ jobs:
 
       - name: Download Gradle 4.10.3
         run: |
-          curl -L \
+          curl -fL \
             https://services.gradle.org/distributions/gradle-4.10.3-bin.zip \
             -o gradle.zip
+
           unzip -q gradle.zip -d "$RUNNER_TEMP"
 
       - name: Build Phoenix
         run: |
-  cd "$PHOENIX_PROJECT"
+          cd "$PHOENIX_PROJECT"
 
-  echo "Memperbaiki versi Forge untuk ForgeGradle 2.3..."
-  sed -i 's/14\.23\.5\.2860/14.23.5.2847/g' gradle.properties
+          echo "Memperbaiki versi Forge untuk ForgeGradle 2.3..."
 
-  echo "Memeriksa konfigurasi Forge:"
-  grep '14.23.5' gradle.properties
+          sed -i 's/14\.23\.5\.2860/14.23.5.2847/g' gradle.properties
 
-  "$RUNNER_TEMP/gradle-4.10.3/bin/gradle" \
-    setupDecompWorkspace build \
-    --no-daemon
+          echo "Memeriksa konfigurasi Forge:"
+          grep '14.23.5' gradle.properties
+
+          "$RUNNER_TEMP/gradle-4.10.3/bin/gradle" \
+            setupDecompWorkspace build \
+            --no-daemon
+
       - name: Upload Phoenix JAR
         uses: actions/upload-artifact@v4
         with:
