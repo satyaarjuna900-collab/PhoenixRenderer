@@ -71,9 +71,10 @@ jobs:
           grep '14.23.5' gradle.properties
 
           "$RUNNER_TEMP/gradle-4.10.3/bin/gradle" \
-            setupDecompWorkspace build \
-            --no-daemon
-
+            build \
+            --no-daemon \
+            --stacktrace
+          
       - name: Upload Phoenix JAR
         uses: actions/upload-artifact@v4
         with:
