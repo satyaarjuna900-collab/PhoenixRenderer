@@ -596,7 +596,7 @@ jobs:
                       if (vertexBuffer != 0) {
                           GL15.glDel
           
-       - name: Locate Phoenix JAR
+      - name: Locate Phoenix JAR
         shell: bash
         run: |
           set -e
