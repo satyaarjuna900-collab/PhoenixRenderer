@@ -4,7 +4,8 @@ name: Phoenix Legacy Build
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 jobs:
   build:
@@ -25,16 +26,12 @@ jobs:
           ZIP_FILE="PhoenixRenderer-Legacy-1.12.2-Phase1.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP source tidak ditemukan!"
-            find . -maxdepth 3 -type f
+            echo "ERROR: ZIP Phoenix tidak ditemukan!"
             exit 1
           fi
 
           mkdir -p "$RUNNER_TEMP/phoenix-source"
           unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/phoenix-source"
-
-          echo "Isi source:"
-          find "$RUNNER_TEMP/phoenix-source" -maxdepth 3 -type f
 
       - name: Locate Phoenix Gradle project
         run: |
@@ -49,7 +46,7 @@ jobs:
           PROJECT_DIR=$(dirname "$BUILD_FILE")
           echo "PHOENIX_PROJECT=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Project directory: $PROJECT_DIR"
+          echo "Project: $PROJECT_DIR"
 
       - name: Download Gradle 4.10.3
         run: |
@@ -59,22 +56,41 @@ jobs:
 
           unzip -q gradle.zip -d "$RUNNER_TEMP"
 
-      - name: Build Phoenix
+      - name: Patch Phoenix source
         run: |
           cd "$PHOENIX_PROJECT"
 
-          echo "Memperbaiki versi Forge untuk ForgeGradle 2.3..."
-
+          echo "Memperbaiki versi Forge..."
           sed -i 's/14\.23\.5\.2860/14.23.5.2847/g' gradle.properties
 
-          echo "Memeriksa konfigurasi Forge:"
-          grep '14.23.5' gradle.properties
+          echo "Mencari PhoenixLegacyMod.java..."
+          SOURCE_FILE=$(find "$PHOENIX_PROJECT" \
+            -name PhoenixLegacyMod.java -type f | head -n 1)
+
+          if [ -z "$SOURCE_FILE" ]; then
+            echo "ERROR: PhoenixLegacyMod.java tidak ditemukan!"
+            exit 1
+          fi
+
+          echo "Source: $SOURCE_FILE"
+
+          echo "Memperbaiki tipe File dan Path..."
+          sed -i \
+            's/event\.getModConfigurationDirectory()\.toPath()/event.getModConfigurationDirectory()/g' \
+            "$SOURCE_FILE"
+
+          echo "Memeriksa hasil perbaikan:"
+          grep -n "getModConfigurationDirectory" "$SOURCE_FILE"
+
+      - name: Build Phoenix
+        run: |
+          cd "$PHOENIX_PROJECT"
 
           "$RUNNER_TEMP/gradle-4.10.3/bin/gradle" \
             build \
             --no-daemon \
             --stacktrace
-          
+
       - name: Upload Phoenix JAR
         uses: actions/upload-artifact@v4
         with:
