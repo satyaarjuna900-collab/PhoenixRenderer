@@ -595,3 +595,13 @@ jobs:
                   try {
                       if (vertexBuffer != 0) {
                           GL15.glDel
+          
+      - name: Upload Phoenix Renderer JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phoenix-Renderer-0.4.0-Alpha
+          path: |
+            ${{ env.PHOENIX_PROJECT }}/build/libs/*.jar
+            !${{ env.PHOENIX_PROJECT }}/build/libs/*-sources.jar
+          if-no-files-found: error
+          retention-days: 14
